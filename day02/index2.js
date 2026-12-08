@@ -21,6 +21,7 @@ function distance(pos, nextPos) {
 eachLine(filename, function(line) {
 	program = line.split('');
 }).then(function(err) {
+	program.sort((a,b)=>(col[b]?col[b]:6)-(col[a]?col[a]:6));
 	for(let i=0;i<program.length;i++) {
 		dist += distance(cur, program[i]);
 		cur=program[i];
