@@ -1,11 +1,11 @@
 {
   "name": "day",
   "version": "1.0.0",
-  "description": "Day of Advent of Code 2025",
+  "description": "Day of Advent of Code 2026",
   "main": "index.js",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/mbodell/aoc2025.git"
+    "url": "git+https://github.com/mbodell/aoc2026.git"
   },
   "keywords": [
     "aoc"
@@ -17,7 +17,7 @@
     "line-reader": "^0.4.0"
   },
   "bugs": {
-    "url": "https://github.com/mbodell/aoc2025/issues"
+    "url": "https://github.com/mbodell/aoc2026/issues"
   },
-  "homepage": "https://github.com/mbodell/aoc2025#readme"
+  "homepage": "https://github.com/mbodell/aoc2026#readme"
 }
