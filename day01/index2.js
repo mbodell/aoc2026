@@ -18,7 +18,7 @@ eachLine(filename, function(line) {
 		nums[num] = 1;
 	}
 }).then(function(err) {
-	cand.sort((a,b)=>nums[b]-nums[a]);
+	cand.sort((a,b)=>nums[a]-nums[b]);
 	answer = cand[0]*cand[1]*cand[2];
   console.log(answer);
 });
