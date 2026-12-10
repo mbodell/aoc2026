@@ -1,5 +1,9 @@
 const lineReader = require("line-reader");
 const Promise = require('bluebird');
+const { init } = require('z3-solver');
+
+
+const points = new Map();
 
 const eachLine = Promise.promisify(lineReader.eachLine);
 
@@ -9,73 +13,74 @@ let answer = 0;
 
 let instr = [];
 let loc = [];
+let locLab = [];
 
 eachLine(filename, function(line) {
 	let inp = line.split(' is ');
 	if(inp[1][0]==='a') {
 		loc[inp[0]] = inp[1].split('at ')[1].split(',').map((x)=>parseInt(x));
+		locLab.push(inp[0]);
 	} else {
 		instr.push([inp[0],inp[1]]);
 	}
-}).then(function(err) {
-	let cnt = 0;
-	let unchanged=instr.length;
-	while((loc['SHOVEL']===undefined||loc['X']===undefined)&&instr.length>0&&cnt<unchanged) {
-		cnt++;
-		if(cnt>=unchanged) {
-			console.log(`Went through ${cnt} times and failed each time`);
-			console.log(instr);
-			console.log(loc);
-			console.log(`Shovel is ${loc['SHOVEL']}`);
-			console.log(`X is ${loc['X']}`);
+}).then(async function(err) {
+	const { Context } = await init();
+	const { Real, Solver } = new Context("main");
+	const solver = new Solver();
+	
+	function getPoint(label) {
+		if (!points.has(label)) {
+			points.set(label, {
+				x: Real.const(`${label}_x`),
+				y: Real.const(`${label}_y`),
+			});
 		}
-		let test = instr.shift();
-		if(test[1][0]==='b') {
-			let nodes = test[1].split('between ')[1].split(' and ');
-			if(loc[nodes[0]]!==undefined && loc[nodes[1]]!==undefined) {
-				loc[test[0]] = [(loc[nodes[0]][0]+loc[nodes[1]][0])/2,
-					              (loc[nodes[0]][1]+loc[nodes[1]][1])/2];
-        unchanged--;cnt=0;
-			} else if (loc[test[0]]!==undefined) {
-				if(loc[nodes[0]]!==undefined) {
-					loc[nodes[1]] = [(2*loc[test[0]][0])-loc[nodes[0]][0],
-						               (2*loc[test[0]][1])-loc[nodes[0]][1]];
-					unchanged--;cnt=0;
-				} else if (loc[nodes[1]]!==undefined) {
-					loc[nodes[0]] = [(2*loc[test[0]][0])-loc[nodes[1]][0],
-						               (2*loc[test[0]][1])-loc[nodes[1]][1]];
-					unchanged--;cnt=0;
-				} else {
-				console.log(`couldn't do ${test} since missing at least one of ${nodes[0]},${loc[nodes[0]]} and ${nodes[1]},${loc[nodes[1]]} and ${test[0]},${loc[test[0]]}`); 
-					instr.push(test);
-				}
-			} else {
-				console.log(`couldn't do ${test} since missing at least one of ${nodes[0]},${loc[nodes[0]]} and ${nodes[1]},${loc[nodes[1]]} and ${test[0]},${loc[test[0]]}`); 
-				instr.push(test);
-			}
+		return points.get(label);
+	}
+
+	for(let i=0; i<locLab.length; i++) {
+		const point = getPoint(locLab[i]);
+		solver.add(point.x.eq(loc[locLab[i]][0]));
+		solver.add(point.y.eq(loc[locLab[i]][1]));
+	}
+	for(let i=0; i<instr.length; i++) {
+		if(instr[i][1][0]==='b') {
+			let endpoints = instr[i][1].split('between ')[1].split(' and ');
+			const mid = getPoint(instr[i][0]);
+			const enda = getPoint(endpoints[0]);
+			const endb = getPoint(endpoints[1]);
+			solver.add(mid.x.mul(2).eq(enda.x.add(endb.x)));
+			solver.add(mid.y.mul(2).eq(enda.y.add(endb.y)));
 		} else {
-			let parts = test[1].split(' from ');
-			let delta = parts[0].split(',').map((x)=>parseInt(x));
-			if(loc[parts[1]]!==undefined) {
-        loc[test[0]] = [loc[parts[1]][0]+delta[0], loc[parts[1]][1]+delta[1]];
-        unchanged--;cnt=0;
-			} else if(loc[test[0]]!== undefined) {
-				loc[parts[1]] = [loc[test[0]][0]-delta[0], loc[test[0]][1]-delta[1]];
-        unchanged--;cnt=0;
-			} else {
-				console.log(`couldn't do ${test} since both ${test[0]},${loc[test[0]]} and ${parts[1]},${loc[parts[1]]}`); 
-				instr.push(test);
-			}
+			let delta = instr[i][1].split(' from ')[0].split(",").map((x)=>parseInt(x));
+			let ref = instr[i][1].split(' from ')[1];
+			const point = getPoint(instr[i][0]);
+			const refPnt = getPoint(ref);
+			solver.add(point.x.eq(refPnt.x.add(delta[0])));
+			solver.add(point.y.eq(refPnt.y.add(delta[1])));
 		}
 	}
-	answer = loc['SHOVEL'];
-  console.log(`The shovel is at ${loc['SHOVEL']} while the rocks are at ${loc['X']}`);
-	for(let i=0;i<instr.length;i++) {
-		console.log(instr[i]);
+	const status = await solver.check();
+	if (status !== "sat") {
+		throw new Error(`Solver returned ${status}`);
 	}
-	console.log(loc);
-	console.log(`X is ${loc['X']}`);
-	console.log(`SFF is ${loc['SFF']}`);
-	console.log(`QFHS is ${loc['QFHS']}`);
-	console.log(`NFWVKN is ${loc['NFWVKN']}`);
+	const model = solver.model();
+	const shovel = getPoint("SHOVEL");
+	const answerX = getPoint("X");
+
+	function evalReal(expr) {
+		const val = model.eval(expr, true).toString().trim();
+		if (val.includes("/")) {
+			const [num, den] = val.split("/").map(Number);
+			return num / den;
+		}
+		return Number(val);
+	}
+
+	const shovX = Math.round(evalReal(shovel.x));
+	const shovY = Math.round(evalReal(shovel.y));
+	const xX = Math.round(evalReal(answerX.x));
+	const xY = Math.round(evalReal(answerX.y));
+	console.log(`SHOVEL is ${shovX},${shovY}`);
+	console.log(`X is ${xX},${xY}`);
 });
